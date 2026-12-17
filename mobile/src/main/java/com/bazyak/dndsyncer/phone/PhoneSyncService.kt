@@ -9,6 +9,7 @@ import com.bazyak.dndsyncer.core.FileLog
 import com.bazyak.dndsyncer.core.ModeState
 import com.bazyak.dndsyncer.core.Shell
 import com.bazyak.dndsyncer.core.Sync
+import com.bazyak.dndsyncer.core.SyncLock
 import com.bazyak.dndsyncer.core.Zen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Телефонная сторона. DND читается из dumpsys, а триггером служат ключи
+ * Телефонная сторона. Режимы читаются из текущей Zen-конфигурации, а триггером служат ключи
  * Settings.Global — zen_mode меняется при любом источнике тишины, а etag
  * при любой правке zen-конфига, включая активацию автоправил.
  */
@@ -53,23 +54,21 @@ class PhoneSyncService : AccessibilityService() {
 
         pending = scope.launch {
             delay(SETTLE_MS)
-            // Состояние читается внутри publish, под SyncLock: так оно не
-            // застанет посередине применение команды соседа.
-            sync.publish(reason) {
+            // Чтение и публикация — под одной блокировкой с применением команд.
+            // Если дамп недоступен, оставляем последнее известное состояние.
+            SyncLock.withLock {
                 // verbose: в момент публикации нужен полный расклад правил,
                 // иначе потом не понять, кто поменял состояние.
-                val dump = ZenDump.read(this@PhoneSyncService, verbose = true)
-                val state = if (dump != null) {
-                    ModeState(dnd = dump.dnd, night = dump.night)
-                } else {
-                    ModeState(dnd = Zen.zen(contentResolver) != 0, night = false)
+                val dump = ZenDump.read(this@PhoneSyncService, verbose = true) ?: return@withLock
+                sync.publish(reason) {
+                    val state = ModeState(dnd = dump.dnd, night = dump.night)
+                    FileLog.d(
+                        TAG,
+                        "ПУБЛИКУЮ [$reason] ${Zen.describe(contentResolver)} → " +
+                            "dnd=${state.dnd} night=${state.night}",
+                    )
+                    state
                 }
-                FileLog.d(
-                    TAG,
-                    "ПУБЛИКУЮ [$reason] ${Zen.describe(contentResolver)} → " +
-                        "dnd=${state.dnd} night=${state.night}",
-                )
-                state
             }
         }
     }
@@ -85,9 +84,9 @@ class PhoneSyncService : AccessibilityService() {
         private const val TAG = "PhoneSync"
         private const val SETTLE_MS = 700L
 
-        fun snapshot(context: Context): ModeState {
-            ZenDump.read(context)?.let { return ModeState(dnd = it.dnd, night = it.night) }
-            return ModeState(dnd = Zen.zen(context.contentResolver) != 0, night = false)
-        }
+        // Общий zen_mode не различает DND и ночь. При ошибке чтения нельзя
+        // подставлять night=false и считать это фактическим состоянием.
+        fun snapshot(context: Context): ModeState? =
+            ZenDump.read(context)?.let { ModeState(dnd = it.dnd, night = it.night) }
     }
 }

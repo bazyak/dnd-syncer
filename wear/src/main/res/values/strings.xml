@@ -21,6 +21,10 @@
     <string name="shizuku_not_running">Service not running</string>
     <string name="shizuku_start">Start</string>
     <string name="shizuku_starting">Starting…</string>
+    <string name="shizuku_started">Shizuku is running</string>
+    <string name="shizuku_no_wifi">No Wi-Fi: Shizuku will start once the watch connects</string>
+    <string name="shizuku_no_token">No token: enter it on the phone</string>
+    <string name="shizuku_failed">Shizuku did not start</string>
 
     <string name="secure_title">Write system settings</string>
     <string name="token_title">Shizuku token</string>

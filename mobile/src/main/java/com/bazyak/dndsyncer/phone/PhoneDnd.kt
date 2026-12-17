@@ -20,6 +20,7 @@ object PhoneDnd {
         // activeDndRules уже отфильтрован по выбору пользователя: чужое
         // "Вождение" гасить не будем, раз оно и не синхронизируется.
         ZenDump.read(context)?.activeDndRules?.forEach { rule ->
+            if (rule.isManual) return@forEach // Его снимает cmd notification ниже.
             FileLog.d(TAG, "гашу правило ${rule.id}")
             ZenRule.setState(context, rule.id, rule.conditionId, on = false)
         }

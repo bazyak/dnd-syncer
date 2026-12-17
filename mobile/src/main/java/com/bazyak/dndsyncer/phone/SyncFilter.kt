@@ -33,7 +33,7 @@ object SyncFilter {
      * ночной режим и "Тсс при перевороте" — все три от системы или Wellbeing.
      * Режимы от сервисов Google (вождение, транспорт) по умолчанию выключены.
      */
-    private fun byDefault(rule: ZenDump.Rule): Boolean = when {
+    internal fun byDefault(rule: ZenDump.Rule): Boolean = when {
         rule.id == MANUAL -> true
         rule.pkg == WELLBEING -> true
         else -> false

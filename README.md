@@ -57,11 +57,18 @@ Theater and "theater + manual DND" are indistinguishable by the keys: zen_mode i
 
 ### On the phone
 
-There bedtime and DND **coexist** while sharing one `zen_mode`, so the state is
-read from `dumpsys notification`:
+Bedtime and DND **coexist** on the phone and share one `zen_mode`. The app
+reads the current Zen configuration (`mConfig`) from `dumpsys contextual_mode`.
+If that service does not expose the configuration, it tries `dumpsys notification`.
+`ZenHelper` also selects the active service when switching automatic rules.
 
-- bedtime — an `AutomaticZenRule` with `type=3` (`TYPE_BEDTIME`) in `STATE_TRUE`;
-- DND — `MANUAL_RULE` in `STATE_TRUE`
+- Bedtime comes from the Digital Wellbeing rule with `type=3` (`TYPE_BEDTIME`).
+- DND comes from manual DND (`MANUAL_RULE`) or a selected automatic rule that
+  silences notifications, excluding Bedtime.
+
+The app respects manual overrides (`conditionOverride`) and ignores disabled
+rules, deleted rules and historical snapshots. If it cannot read the current
+configuration, it skips publication.
 
 The trigger is a `ContentObserver` on `zen_mode`, `theater_mode_on`,
 `bedtime_mode` and `zen_mode_config_etag`. The last one is essential: if DND is

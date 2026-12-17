@@ -10,6 +10,7 @@ import android.provider.Settings
 import com.bazyak.dndsyncer.core.FileLog
 import com.bazyak.dndsyncer.core.ShizukuShell
 import com.bazyak.dndsyncer.core.Zen
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Поднимает Shizuku без участия пользователя.
@@ -34,6 +35,9 @@ object ShizukuStarter {
 
     private var callback: ConnectivityManager.NetworkCallback? = null
 
+    /** Сети Wi-Fi с интернетом, которые сейчас видит подписка awaitWifi(). */
+    private val wifiNetworks: MutableSet<Network> = ConcurrentHashMap.newKeySet()
+
     /**
      * Однократная попытка. NO_WIFI означает "сети нет прямо сейчас" —
      * вызывающий может показать уведомление, а ожидание всё равно уже
@@ -55,7 +59,7 @@ object ShizukuStarter {
             FileLog.w(TAG, "нет WRITE_SECURE_SETTINGS — отладку включить нечем")
             return Result.FAILED
         }
-        if (!hasWifi(context)) {
+        if (!hasWifi()) {
             FileLog.w(TAG, "Wi-Fi нет, включить его мы не можем — жду появления сети")
             awaitWifi(context)
             return Result.NO_WIFI
@@ -110,6 +114,7 @@ object ShizukuStarter {
 
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                wifiNetworks.add(network)
                 FileLog.d(TAG, "Wi-Fi появился, продолжаю цепочку")
                 if (!ShizukuToken.isPresent(context)) {
                     FileLog.d(TAG, "токена нет, ничего не делаю")
@@ -127,6 +132,7 @@ object ShizukuStarter {
             }
 
             override fun onLost(network: Network) {
+                wifiNetworks.remove(network)
                 FileLog.d(TAG, "Wi-Fi пропал")
             }
         }
@@ -146,14 +152,20 @@ object ShizukuStarter {
                 .unregisterNetworkCallback(cb)
         }
         callback = null
+        wifiNetworks.clear()
     }
 
-    private fun hasWifi(context: Context): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
+    /**
+     * Есть ли сейчас Wi-Fi — любая сеть Wi-Fi с интернетом, а не основная сеть
+     * системы. Пока часы связаны с телефоном по Bluetooth, Wear OS держит
+     * основной сетью Bluetooth и при подключённом Wi-Fi, поэтому проверка по
+     * activeNetwork отвечала "нет Wi-Fi", и кнопка запуска не доходила до
+     * start(). Сети берём у той же подписки, что поднимает Shizuku при
+     * появлении Wi-Fi. Пока подписки нет, ответ "нет": ensureRunning() тут же
+     * её поставит, и если Wi-Fi уже есть, она сразу сработает и запустит
+     * цепочку сама.
+     */
+    private fun hasWifi(): Boolean = wifiNetworks.isNotEmpty()
 
     private inline fun waitFor(timeoutMs: Long, condition: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs

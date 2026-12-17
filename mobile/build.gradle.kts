@@ -38,6 +38,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":shared"))
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.lifecycle.runtime)

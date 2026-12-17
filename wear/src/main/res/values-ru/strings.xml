@@ -20,6 +20,10 @@
     <string name="shizuku_not_running">Сервис не запущен</string>
     <string name="shizuku_start">Запустить</string>
     <string name="shizuku_starting">Поднимаю…</string>
+    <string name="shizuku_started">Shizuku запущен</string>
+    <string name="shizuku_no_wifi">Нет Wi-Fi: Shizuku запустится, как только часы подключатся</string>
+    <string name="shizuku_no_token">Нет токена: введи его на телефоне</string>
+    <string name="shizuku_failed">Shizuku не запустился</string>
 
     <string name="secure_title">Запись системных настроек</string>
     <string name="token_title">Токен Shizuku</string>

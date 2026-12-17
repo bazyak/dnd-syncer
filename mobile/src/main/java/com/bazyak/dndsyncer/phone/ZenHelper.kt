@@ -18,7 +18,8 @@ import android.os.IBinder
  * только оно, так что завести своё нельзя — можно лишь дёрнуть чужое от имени
  * системы.
  *
- * Всё через рефлексию: INotificationManager и ServiceManager скрыты из SDK.
+ * Всё через рефлексию: IContextualModeManager, INotificationManager и
+ * ServiceManager скрыты из SDK.
  */
 object ZenHelper {
 
@@ -52,7 +53,7 @@ object ZenHelper {
      * по типам, а не фиксируем их.
      */
     private fun remove(ruleId: String) {
-        val nm = notificationManager()
+        val nm = zenManager()
         val method = nm.javaClass.methods.first { it.name == "removeAutomaticZenRule" }
         // Тип указан явно: в when возвращаются String, Boolean и null,
         // и без этого toTypedArray() выводит их пересечение вместо Any?.
@@ -67,17 +68,33 @@ object ZenHelper {
         method.invoke(nm, *args.toTypedArray())
     }
 
-    private fun notificationManager(): Any {
+    private fun zenManager(): Any {
         val serviceManager = Class.forName("android.os.ServiceManager")
-        val binder = serviceManager
-            .getMethod("getService", String::class.java)
-            .invoke(null, "notification") as IBinder
-        val stub = Class.forName("android.app.INotificationManager\$Stub")
-        return stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        // При refactor_modes_code старый INotificationManager всё ещё есть,
+        // но Zen-методы бросают IllegalStateException. Проверяем чтением,
+        // какой сервис обслуживает режимы, до попытки менять правило.
+        val services = listOf(
+            "contextual_mode" to "android.app.modes.IContextualModeManager\$Stub",
+            "notification" to "android.app.INotificationManager\$Stub",
+        )
+        var failure: Throwable? = null
+        for ((service, stubName) in services) {
+            try {
+                val binder = serviceManager.getMethod("getService", String::class.java)
+                    .invoke(null, service) as? IBinder ?: continue
+                val manager = Class.forName(stubName)
+                    .getMethod("asInterface", IBinder::class.java).invoke(null, binder) ?: continue
+                manager.javaClass.getMethod("getZenModeConfig").invoke(manager) ?: continue
+                return manager
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        throw IllegalStateException("Zen service unavailable", failure)
     }
 
     private fun setState(ruleId: String, conditionUri: String, on: Boolean) {
-        val nm = notificationManager()
+        val nm = zenManager()
 
         val conditionClass = Class.forName("android.service.notification.Condition")
         val state = if (on) STATE_TRUE else STATE_FALSE

@@ -80,6 +80,7 @@ private fun WelcomeScreen() {
     var shell by remember { mutableStateOf(Shell.isAvailable()) }
     var hasToken by remember { mutableStateOf(ShizukuToken.isPresent(context)) }
     var shizukuAsks by remember { mutableStateOf(ShizukuShell.needsPermission()) }
+    var starting by remember { mutableStateOf(false) }
 
     // Токен прилетает с телефона в другом компоненте процесса: без подписки
     // экран показывал бы старое состояние, пока приложение не убьют.
@@ -180,12 +181,23 @@ private fun WelcomeScreen() {
                     } else if (!shell) {
                         Button(
                             onClick = {
+                                starting = true
                                 Toast.makeText(context, R.string.shizuku_starting, Toast.LENGTH_SHORT).show()
-                                Thread {
-                                    val result = ShizukuStarter.ensureRunning(context)
-                                    FileLog.d("MainActivity", "Ручной запуск Shizuku: $result")
-                                }.start()
+                                scope.launch {
+                                    // Ждёт отклика Shizuku до ~25 с — только в фоне.
+                                    val result = withContext(Dispatchers.IO) {
+                                        // applicationContext: подписка на Wi-Fi живёт дольше экрана.
+                                        ShizukuStarter.ensureRunning(context.applicationContext).also {
+                                            FileLog.d("MainActivity", "Ручной запуск Shizuku: $it")
+                                        }
+                                    }
+                                    Toast.makeText(context, startMessage(result), Toast.LENGTH_LONG).show()
+                                    shell = Shell.isAvailable()
+                                    shizukuAsks = ShizukuShell.needsPermission()
+                                    starting = false
+                                }
                             },
+                            enabled = !starting,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.shizuku_start)) }
                     }
@@ -227,6 +239,14 @@ private fun WelcomeScreen() {
             }
         }
     }
+}
+
+/** Чем кончилась попытка запуска — иначе по кнопке не видно ничего. */
+private fun startMessage(result: ShizukuStarter.Result): Int = when (result) {
+    ShizukuStarter.Result.ALREADY_RUNNING, ShizukuStarter.Result.STARTED -> R.string.shizuku_started
+    ShizukuStarter.Result.NO_WIFI -> R.string.shizuku_no_wifi
+    ShizukuStarter.Result.NO_TOKEN -> R.string.shizuku_no_token
+    ShizukuStarter.Result.FAILED -> R.string.shizuku_failed
 }
 
 @Composable

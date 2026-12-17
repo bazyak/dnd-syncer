@@ -28,7 +28,7 @@ class PhoneWearableService : WearableListenerService() {
 
     private fun applyUpdate(update: ModeUpdate) {
         val incoming = update.state
-        val current = PhoneSyncService.snapshot(this)
+        val current = PhoneSyncService.snapshot(this) ?: return
         FileLog.d(
             TAG,
             "ПОЛУЧЕНО с часов: dnd=${incoming.dnd}${mark(update.dndChanged)} " +
@@ -56,7 +56,7 @@ class PhoneWearableService : WearableListenerService() {
             PhoneDnd.set(this, incoming.dnd)
         }
 
-        val after = PhoneSyncService.snapshot(this)
+        val after = PhoneSyncService.snapshot(this) ?: return
         FileLog.d(TAG, "после применения: dnd=${after.dnd} night=${after.night}")
 
         // Применённое часы уже знают — обратно эхом не отправляем.
